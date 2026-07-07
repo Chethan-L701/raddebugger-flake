@@ -27,8 +27,8 @@
         };
         ccFlags = [
           "-mcx16"
-          "-I./src/"
-          "-I./local/"
+          "-I${src}/src/"
+          "-I${src}/local/"
           "-D_GNU_SOURCE"
           "-Wall"
           "-Wno-missing-braces"
@@ -84,17 +84,32 @@
             inherit nativeBuildInputs buildInputs;
 
             buildPhase = ''
-              clang -g -O2 ${source} \
+
+              mkdir -p build local
+              cd build
+
+              $CC -g -O0 \
+              ${src}/src/metagen/metagen_main.c \
+              ${builtins.concatStringsSep " " ccFlags} \
+              ${builtins.concatStringsSep " " clangFlags} \
+              ${builtins.concatStringsSep " " ccLink} \
+              -o metagen
+
+              ./metagen
+
+              $CC -g -O2 ${source} \
                 ${builtins.concatStringsSep " " ccFlags} \
                 ${builtins.concatStringsSep " " clangFlags} \
                 ${extraFlags} \
                 ${builtins.concatStringsSep " " ccLink} \
                 ${if useGui then guiFlags else ""} \
                 -o ${pname}
+
+              cd ..
             '';
 
             installPhase = ''
-              install -Dm755 ${pname} $out/bin/${pname}
+              install -Dm755 build/${pname} $out/bin/${pname}
             '';
           };
       in
@@ -102,30 +117,30 @@
         packages = rec {
           raddbg = mkRadTool {
             pname = "raddbg";
-            source = "./src/raddbg/raddbg_main.c";
+            source = "${src}/src/raddbg/raddbg_main.c";
             useGui = true;
           };
 
           raddbg_non_graphical = mkRadTool {
             pname = "raddbg_non_graphical";
-            source = "./src/raddbg/raddbg_main.c";
+            source = "${src}/src/raddbg/raddbg_main.c";
             useGui = true;
             extraFlags = "-DWM_STUB=1 -DR_BACKEND=R_BACKEND_STUB";
           };
 
           radbin = mkRadTool {
             pname = "radbin";
-            source = "./src/radbin/radbin_main.c";
+            source = "${src}/src/radbin/radbin_main.c";
           };
 
           radlink = mkRadTool {
             pname = "radlink";
-            source = "./src/linker/lnk.c";
+            source = "${src}/src/linker/lnk.c";
           };
 
           torture = mkRadTool {
             pname = "torture";
-            source = "./src/torture/torture_main.c";
+            source = "${src}/src/torture/torture_main.c";
             useGui = true;
           };
 
@@ -139,6 +154,13 @@
               torture
             ];
           };
+        };
+        devShells.default = pkgs.mkShell {
+          nativeBuildInputs = nativeBuildInputs;
+          buildInputs = buildInputs;
+          shellHook = ''
+            export NIX_DEV_SHELL="raddebugger:${version}";
+          '';
         };
       }
     );
