@@ -60,6 +60,13 @@
           "-lrt"
           "-ldl"
         ];
+        buildFlags = [
+          "-g"
+          "-Og"
+          "-DBUILD_DEBUG=1"
+        ];
+        guiFlags = "$(pkg-config --cflags --libs freetype2 x11 xext gl egl)";
+
         nativeBuildInputs = [
           pkgs.llvmPackages.clang
           pkgs.pkg-config
@@ -70,7 +77,7 @@
           pkgs.libxext
           pkgs.libGL
         ];
-        guiFlags = "$(pkg-config --cflags --libs freetype2 x11 xext gl egl)";
+
         mkRadTool =
           {
             pname,
@@ -84,27 +91,16 @@
             inherit nativeBuildInputs buildInputs;
 
             buildPhase = ''
-
-              mkdir -p build local
+              mkdir -p build
               cd build
-
-              $CC -g -O0 \
-              ${src}/src/metagen/metagen_main.c \
-              ${builtins.concatStringsSep " " ccFlags} \
-              ${builtins.concatStringsSep " " clangFlags} \
-              ${builtins.concatStringsSep " " ccLink} \
-              -o metagen
-
-              ./metagen
-
-              $CC -g -O2 ${source} \
+              $CC ${source} \
+                ${builtins.concatStringsSep " " buildFlags} \
                 ${builtins.concatStringsSep " " ccFlags} \
                 ${builtins.concatStringsSep " " clangFlags} \
                 ${extraFlags} \
                 ${builtins.concatStringsSep " " ccLink} \
                 ${if useGui then guiFlags else ""} \
                 -o ${pname}
-
               cd ..
             '';
 
