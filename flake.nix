@@ -18,12 +18,13 @@
         pkgs = import nixpkgs {
           inherit system;
         };
-        version = "v0.9.27-alpha";
+        version = "v0.9.29+";
         src = pkgs.fetchFromGitHub {
           owner = "EpicGames";
           repo = "raddebugger";
-          rev = version;
-          hash = "sha256-qJVRnoETV3aZzvlsOIBbiIWNMJutxzVxz7X8jylLki0=";
+          rev = "bcf86a8b60ad7fc97cb9507992e48d41b3c0b921";
+          # hash = pkgs.lib.fakeHash;
+          hash = "sha256-PaEDEPChNiUmlFdBaOHCRCcsg3IQnT1/PaUyY89ixrA=";
         };
         ccFlags = [
           "-mcx16"
@@ -64,16 +65,22 @@
           "-g"
           "-Og"
           "-DBUILD_DEBUG=1"
+          "-DLNX_WM_ICON=1"
+          "-DBUILD_GIT_HASH=\\\"${version}\\\""
         ];
-        guiFlags = "$(pkg-config --cflags --libs freetype2 x11 xext gl egl)";
+        guiFlags = "$(pkg-config --cflags --libs freetype2 x11 xext xfixes gl egl xrandr)";
 
         nativeBuildInputs = [
           pkgs.llvmPackages.clang
           pkgs.pkg-config
+          pkgs.makeWrapper
+          pkgs.git
         ];
         buildInputs = [
           pkgs.freetype
           pkgs.libx11
+          pkgs.libxrandr
+          pkgs.libxfixes
           pkgs.libxext
           pkgs.libGL
         ];
@@ -92,7 +99,17 @@
 
             buildPhase = ''
               mkdir -p build
+
+              if [[ ! -f "build/blake3.a" ]]; then
+                echo "[assembling blake3]"
+                $CC -c -g -o build/blake3_sse2_x86-64_unix.o   ${src}/src/third_party/blake3/blake3_sse2_x86-64_unix.S
+                $CC -c -g -o build/blake3_sse41_x86-64_unix.o  ${src}/src/third_party/blake3/blake3_sse41_x86-64_unix.S
+                $CC -c -g -o build/blake3_avx2_x86-64_unix.o   ${src}/src/third_party/blake3/blake3_avx2_x86-64_unix.S
+                $CC -c -g -o build/blake3_avx512_x86-64_unix.o ${src}/src/third_party/blake3/blake3_avx512_x86-64_unix.S
+                ar rs build/blake3.a build/blake3_*_unix.o
+              fi
               cd build
+
               $CC ${source} \
                 ${builtins.concatStringsSep " " buildFlags} \
                 ${builtins.concatStringsSep " " ccFlags} \
@@ -100,12 +117,17 @@
                 ${extraFlags} \
                 ${builtins.concatStringsSep " " ccLink} \
                 ${if useGui then guiFlags else ""} \
+                blake3.a \
                 -o ${pname}
               cd ..
             '';
 
             installPhase = ''
               install -Dm755 build/${pname} $out/bin/${pname}
+
+              wrapProgram $out/bin/${pname} \
+                --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.llvmPackages.libllvm ]}
+
             '';
           };
       in
@@ -152,7 +174,7 @@
           };
         };
         devShells.default = pkgs.mkShell {
-          nativeBuildInputs = nativeBuildInputs;
+          nativeBuildInputs = nativeBuildInputs ++ [ pkgs.llvmPackages.libllvm ];
           buildInputs = buildInputs;
           shellHook = ''
             export NIX_DEV_SHELL="raddebugger:${version}";
